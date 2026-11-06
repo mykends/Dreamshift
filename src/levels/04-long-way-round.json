@@ -1,0 +1,11 @@
+{
+  "name": "The Long Way Round",
+  "hint": "Ladders go both ways.",
+  "memory": "It buzzed twice tonight. You let it.",
+  "walkerFacing": "S",
+  "grid": [
+    "-     SW@*  NWm   EW",
+    "-     NW    -     ESWX*",
+    "ES    NS    NSW   NEW"
+  ]
+}

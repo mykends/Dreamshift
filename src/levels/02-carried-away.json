@@ -1,0 +1,11 @@
+{
+  "name": "Carried Away",
+  "hint": "Rooms carry whoever is inside them.",
+  "walkerFacing": "E",
+  "grid": [
+    "E@  -   -   -",
+    "-   -   -   -",
+    "-   EW  EW  WX",
+    "-   -   -   -"
+  ]
+}

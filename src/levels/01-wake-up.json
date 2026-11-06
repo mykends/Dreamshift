@@ -1,0 +1,10 @@
+{
+  "name": "Wake Up",
+  "hint": "Click an arrow to slide the dream. The sleeper walks after every move.",
+  "walkerFacing": "E",
+  "grid": [
+    "-   EW  -",
+    "E@  NS  WX",
+    "-   NS  -"
+  ]
+}

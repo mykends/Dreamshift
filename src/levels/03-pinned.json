@@ -1,0 +1,11 @@
+{
+  "name": "Pinned",
+  "hint": "Pinned rooms lock their whole row and column.",
+  "memory": "The phone is face down on the nightstand.",
+  "walkerFacing": "E",
+  "grid": [
+    "NSX*  NEm   NS    SW",
+    "NS    NW    NES@* NW",
+    "NE    ES    NE    ESW"
+  ]
+}

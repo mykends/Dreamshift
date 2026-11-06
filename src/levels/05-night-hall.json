@@ -1,0 +1,11 @@
+{
+  "name": "Night Hall",
+  "memory": "You have written the first sentence a hundred times.",
+  "walkerFacing": "E",
+  "grid": [
+    "NE   NE@* -    NE",
+    "NSX* SWm  ES   NEW",
+    "NES  -    SW   SW",
+    "NE   ES   SW   -"
+  ]
+}
