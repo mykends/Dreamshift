@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { houseTextures } from '../dream/house';
 import { ASSETS, FONT, SHEETS } from '../view/constants';
 
 export class BootScene extends Phaser.Scene {
@@ -8,6 +9,8 @@ export class BootScene extends Phaser.Scene {
 
   preload(): void {
     for (const key of ASSETS) this.load.image(key, `assets/${key}.png`);
+    for (const key of houseTextures()) if (!(ASSETS as readonly string[]).includes(key)) this.load.image(key, `assets/${key}.png`);
+    for (const paper of ['plank', 'stone']) for (const v of ['side', 'top']) this.load.image(`bg_${v}_${paper}`, `assets/bg_${v}_${paper}.png`);
     for (const [key, cfg] of Object.entries(SHEETS)) this.load.spritesheet(key, `assets/${key}.png`, cfg);
   }
 

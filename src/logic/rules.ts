@@ -35,14 +35,23 @@ export function canPass(state: GameState, x: number, y: number, d: Dir): boolean
   const here = roomAt(state, x, y);
   const there = roomAt(state, x + DX[d], y + DY[d]);
   if (here === undefined || there === undefined) return false; // grid edge is a wall
-  return hasDoor(state.rooms[here]!.doors, d) && hasDoor(state.rooms[there]!.doors, opposite(d));
+  const from = state.rooms[here]!;
+  return hasDoor(from.doors, d) && !hasDoor(from.inOnly ?? 0, d) && hasDoor(state.rooms[there]!.doors, opposite(d));
 }
 
-/** A row/column is locked if any room in it is anchored. */
+/** A row/column is locked if any room in it is anchored, or if the dream only lets the other axis slide. */
 export function isLineLocked(state: GameState, axis: ShiftAction['axis'], index: number): boolean {
-  const ids =
-    axis === 'row' ? state.cells[index] ?? [] : state.cells.map((row) => row[index]!);
-  return ids.some((id) => state.rooms[id]!.anchored);
+  if (state.slides && state.slides !== axis) return true;
+  return linesOf(state, axis, index).some((i) => {
+    const ids = axis === 'row' ? state.cells[i] ?? [] : state.cells.map((row) => row[i]!);
+    return ids.some((id) => state.rooms[id]!.anchored);
+  });
+}
+
+/** Every line that moves when this one is slid: itself, plus any rows linked to it. */
+export function linesOf(state: GameState, axis: ShiftAction['axis'], index: number): readonly number[] {
+  if (axis === 'row') return state.linked?.find((g) => g.includes(index)) ?? [index];
+  return [index];
 }
 
 export function canShift(state: GameState, a: ShiftAction): boolean {
@@ -55,9 +64,11 @@ export function shift(state: GameState, a: ShiftAction): GameState | null {
   if (!canShift(state, a)) return null;
   const cells = state.cells.map((row) => [...row]);
   if (a.axis === 'row') {
-    const row = cells[a.index]!;
-    const n = row.length;
-    cells[a.index] = row.map((_, x) => row[(((x - a.delta) % n) + n) % n]!);
+    for (const i of linesOf(state, 'row', a.index)) {
+      const row = cells[i]!;
+      const n = row.length;
+      cells[i] = row.map((_, x) => row[(((x - a.delta) % n) + n) % n]!);
+    }
   } else {
     const n = state.height;
     const col = cells.map((row) => row[a.index]!);

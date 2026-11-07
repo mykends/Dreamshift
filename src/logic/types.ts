@@ -32,6 +32,14 @@ export interface Room {
   readonly fragment: boolean;
   /** Free-roam: the Shade (the nightmare) starts in this room. */
   readonly shade?: boolean;
+  /** Doors you can come in through but never leave by: a drop with no ladder back. Also set in `doors`. */
+  readonly inOnly?: Doors;
+  /** The key to the waking door. While a dream has a key, the door is locked until you've held it. */
+  readonly key?: boolean;
+  /** A lit room. The Shade can't enter it. */
+  readonly lamp?: boolean;
+  /** Rooms with the same number are joined by a doorway, wherever they are. */
+  readonly portal?: number;
 }
 
 /**
@@ -55,6 +63,10 @@ export interface GameState {
   readonly fragmentCollected: boolean;
   readonly status: Status;
   readonly turn: number;
+  /** Only lines on this axis can slide (e.g. a hall where only the floors move). */
+  readonly slides?: Axis;
+  /** Groups of rows that always slide together. */
+  readonly linked?: readonly (readonly number[])[];
 }
 
 export type Axis = 'row' | 'col';

@@ -4,14 +4,18 @@ import { type Dir, type GameState, type Room, N, E, S, W } from './types';
  * Level file format (see DESIGN.md, "Level format").
  *
  * grid: one string per row, cells separated by whitespace. Each cell token is
- *   doors  : any of N E S W (order irrelevant), or "-" for a room with no doors
+ *   doors  : any of N E S W (order irrelevant), or "-" for a room with no doors.
+ *            Lowercase = a door you can come in through but never leave by (a drop).
  *   markers: appended after the doors, any of
  *            @  walker starts here
  *            X  waking door (exit)
  *            *  anchored (locks its row and column)
  *            m  memory fragment
  *            !  the Shade starts here (free-roam only)
- *   e.g. "EW", "NES@", "SW*", "NX", "-"
+ *            k  the key to the waking door
+ *            L  a lamp: the Shade can't enter this room
+ *            1-9  joined to the other room with the same number
+ *   e.g. "EW", "NES@", "SW*", "NX", "Ens", "EW!L", "-"
  * walkerFacing: "N" | "E" | "S" | "W"
  */
 export type Perspective = 'side' | 'top' | 'flipped';
@@ -31,6 +35,16 @@ export interface LevelFile {
   readonly tagline?: string;
   /** Free-roam: the dream is dark, lit only around the player and the waking door. */
   readonly dark?: boolean;
+  /** Free-roam: lightning shows the whole dark house every few seconds. */
+  readonly lightning?: boolean;
+  /** Free-roam: your light shrinks with every shift (a budget of candles). */
+  readonly candles?: boolean;
+  /** Free-roam: the view turns side -> top -> upside down with every shift. */
+  readonly cycle?: boolean;
+  /** Groups of rows that always slide together. */
+  readonly linkedRows?: readonly (readonly number[])[];
+  /** Free-roam: only rows (or only columns) slide in this dream. */
+  readonly slides?: 'row' | 'col';
 }
 
 const DIR_OF: Record<string, Dir> = { N, E, S, W };
@@ -55,14 +69,19 @@ export function parseLevel(level: LevelFile): GameState {
     }
     cells.push(
       row.map((token, x) => {
-        const m = /^(-|[NESW]+)([@X*m!]*)$/.exec(token);
+        const m = /^(-|[NESWnesw]+)([@X*m!kL1-9]*)$/.exec(token);
         if (!m) throw new LevelError(`${level.name}: bad cell "${token}" at (${x},${y})`);
         const doorPart = m[1] ?? '-';
         const markers = m[2] ?? '';
         let doors = 0;
+        let inOnly = 0;
         if (doorPart !== '-') {
-          for (const ch of doorPart) doors |= 1 << DIR_OF[ch]!;
+          for (const ch of doorPart) {
+            doors |= 1 << DIR_OF[ch.toUpperCase()]!;
+            if (ch !== ch.toUpperCase()) inOnly |= 1 << DIR_OF[ch.toUpperCase()]!;
+          }
         }
+        const portal = /[1-9]/.exec(markers)?.[0];
         const id = rooms.length;
         const room: Room = {
           id,
@@ -71,6 +90,10 @@ export function parseLevel(level: LevelFile): GameState {
           exit: markers.includes('X'),
           fragment: markers.includes('m'),
           shade: markers.includes('!'),
+          ...(inOnly ? { inOnly } : {}),
+          ...(markers.includes('k') ? { key: true } : {}),
+          ...(markers.includes('L') ? { lamp: true } : {}),
+          ...(portal ? { portal: Number(portal) } : {}),
         };
         if (room.exit) exits++;
         if (room.fragment) fragments++;
@@ -87,6 +110,9 @@ export function parseLevel(level: LevelFile): GameState {
   if (walkerRoom === null) throw new LevelError(`${level.name}: no walker (@)`);
   if (exits === 0) throw new LevelError(`${level.name}: no waking door (X)`);
   if (fragments > 1) throw new LevelError(`${level.name}: more than one fragment (m)`);
+  for (const r of rooms) {
+    if (r.portal && rooms.filter((o) => o.portal === r.portal).length !== 2) throw new LevelError(`${level.name}: door ${r.portal} needs exactly one partner`);
+  }
   const facing = DIR_OF[level.walkerFacing ?? 'E'];
   if (facing === undefined) throw new LevelError(`${level.name}: bad walkerFacing`);
 
@@ -99,5 +125,7 @@ export function parseLevel(level: LevelFile): GameState {
     fragmentCollected: false,
     status: 'playing',
     turn: 0,
+    ...(level.slides ? { slides: level.slides } : {}),
+    ...(level.linkedRows ? { linked: level.linkedRows } : {}),
   };
 }

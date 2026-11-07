@@ -6,6 +6,12 @@
 // stored in seeds.json, so the game rebuilds the board instantly without
 // solving anything at runtime.
 import {
+  type ShiftAction,
+  isLineLocked,
+  DX,
+  DY,
+  hasDoor,
+  opposite,
   parseLevel,
   positionOf,
   reachableRooms,
@@ -18,6 +24,7 @@ import {
 } from '../logic';
 import { hash32, hashString, makeRand, type Rand } from './rng';
 import type { DreamRecipe } from './recipes';
+import { PATTERNS, doorString } from './patterns';
 
 /** Room shapes by door set. Straight pieces are doubled: corridors read well. */
 const PIECES = ['EW', 'EW', 'NS', 'NE', 'ES', 'SW', 'NW', 'NES', 'ESW', 'NSW', 'NEW', 'NESW'] as const;
@@ -48,9 +55,96 @@ function pickPiece(recipe: DreamRecipe, rand: Rand): string {
   return rand.pick(PIECES);
 }
 
+/** Rotate one row or column of a token grid by one step (wraps), like the game's shift. Linked rows go together. */
+function rotateLine(cells: string[][], axis: 'row' | 'col', index: number, delta: number, linked?: readonly (readonly number[])[]): void {
+  if (axis === 'row' && linked) {
+    for (const i of linked.find((g) => g.includes(index)) ?? [index]) rotateLine(cells, 'row', i, delta);
+    return;
+  }
+  if (axis === 'row') {
+    const row = cells[index]!;
+    const n = row.length;
+    cells[index] = row.map((_, x) => row[(((x - delta) % n) + n) % n]!);
+  } else {
+    const n = cells.length;
+    const col = cells.map((row) => row[index]!);
+    for (let y = 0; y < n; y++) cells[y]![index] = col[(((y - delta) % n) + n) % n]!;
+  }
+}
+
+/**
+ * Pattern dreams: build the tidy house, mark it, then knock `scramble` lines
+ * out of place. Only lines the player could move themselves are scrambled.
+ */
+function buildPatterned(recipe: DreamRecipe, rand: Rand): string[][] | null {
+  const tidy = PATTERNS[recipe.pattern!](recipe.w, recipe.h, rand, { shade: !!recipe.shade });
+  if (!tidy) return null;
+  const cells = tidy.doors.map((row, y) => row.map((d, x) => doorString(d, tidy.inOnly?.[y]![x])));
+  const mark = (p: readonly [number, number], m: string) => (cells[p[1]]![p[0]] += m);
+  mark(tidy.start, recipe.pinStart ? '@*' : '@');
+  mark(tidy.exit, recipe.pinExit ? 'X*' : 'X');
+  mark(tidy.frag, 'm');
+  if (recipe.shade) {
+    if (!tidy.shade) return null;
+    mark(tidy.shade, '!');
+  }
+  if (tidy.key) mark(tidy.key, 'k');
+  for (const l of tidy.lamps ?? []) mark(l, 'L');
+  tidy.portals?.forEach(([a, b], i) => {
+    mark(a, String(i + 1));
+    mark(b, String(i + 1));
+  });
+  tidy.rowShifts?.forEach((k, y) => rotateLine(cells, 'row', y, k));
+  if (tidy.scrambled) return cells;
+  const linked = recipe.linkedRows;
+  const lineOf = (axis: 'row' | 'col', i: number) => (axis === 'row' ? cells[i]! : cells.map((r) => r[i]!));
+  const pinned = (axis: 'row' | 'col', i: number) =>
+    (recipe.slides && recipe.slides !== axis) ||
+    ((axis === 'row' && linked?.find((g) => g.includes(i))) || [i]).some((j) => lineOf(axis, j).some((c) => c.includes('*')));
+  const lines: ['row' | 'col', number][] = [];
+  for (let y = 0; y < recipe.h; y++) if (!pinned('row', y)) lines.push(['row', y]);
+  for (let x = 0; x < recipe.w; x++) if (!pinned('col', x)) lines.push(['col', x]);
+  if (!lines.length) return null;
+  const [lo, hi] = recipe.scramble ?? recipe.par;
+  const k = lo + rand.int(hi - lo + 1);
+  let last: string | null = null;
+  for (let i = 0; i < k; i++) {
+    const [axis, index] = rand.pick(lines);
+    const delta: 1 | -1 = rand.chance(0.5) ? 1 : -1;
+    if (last === `${axis}${index}${-delta}`) {
+      i--; // never undo the step just made
+      continue;
+    }
+    rotateLine(cells, axis, index, delta, linked);
+    last = `${axis}${index}${delta}`;
+  }
+  return cells;
+}
+
+function toLevel(recipe: DreamRecipe, cells: string[][]): LevelFile {
+  const pad = Math.max(...cells.flat().map((c) => c.length)) + 1;
+  return {
+    name: recipe.name,
+    perspective: recipe.perspective,
+    ...(recipe.dark ? { dark: true } : {}),
+    ...(recipe.tagline ? { tagline: recipe.tagline } : {}),
+    ...(recipe.slides ? { slides: recipe.slides } : {}),
+    ...(recipe.linkedRows ? { linkedRows: recipe.linkedRows } : {}),
+    ...(recipe.lightning ? { lightning: true } : {}),
+    ...(recipe.candles ? { candles: true } : {}),
+    ...(recipe.cycle ? { cycle: true } : {}),
+    memory: recipe.memory,
+    grid: cells.map((row) => row.map((c) => c.padEnd(pad)).join('').trimEnd()),
+  };
+}
+
 /** One candidate board for (recipe, seed, attempt). Cheap; not checked yet. */
 export function buildDream(recipe: DreamRecipe, seed: number, attempt: number): LevelFile {
   const rand = makeRand(attemptSeed(recipe, seed, attempt));
+  if (recipe.pattern) {
+    // A pattern that can't be built on this attempt gives a board the solver rejects.
+    return toLevel(recipe, buildPatterned(recipe, rand) ?? [['-@', '-X']]);
+  }
   const cells: string[][] = Array.from({ length: recipe.h }, () =>
     Array.from({ length: recipe.w }, () => (rand.chance(recipe.empty) ? '-' : pickPiece(recipe, rand))),
   );
@@ -83,15 +177,72 @@ function wrapDistance(a: { x: number; y: number }, b: { x: number; y: number }, 
   return Math.min(dx, w - dx) + Math.min(dy, h - dy);
 }
 
-/** Replay a solution; true if the Shade's room is ever connected to the dreamer's. */
+/** Rooms the Shade can float to from its room: through open doorways, never into a lit room. */
+function shadeReach(s: GameState, from: number): Set<number> {
+  const seen = new Set([from]);
+  const stack = [from];
+  while (stack.length) {
+    const id = stack.pop()!;
+    const { x, y } = positionOf(s, id);
+    for (const d of [0, 1, 2, 3] as const) {
+      const n = roomAt(s, x + DX[d], y + DY[d]);
+      if (n === undefined || seen.has(n) || s.rooms[n]!.lamp) continue;
+      if (!hasDoor(s.rooms[id]!.doors, d) || !hasDoor(s.rooms[n]!.doors, opposite(d))) continue;
+      seen.add(n);
+      stack.push(n);
+    }
+  }
+  return seen;
+}
+
+/** Replay a solution; true if the Shade can ever get into the dreamer's part of the house. */
 function shadeMeetsYou(initial: GameState, steps: readonly FreeStep[], shadeRoom: number): boolean {
   let s = initial;
   for (const step of steps) {
     const room = roomAt(s, step.at.x, step.at.y)!;
     s = shift({ ...s, walker: { ...s.walker, room } }, step.shift)!;
-    if (reachableRooms(s, room).has(shadeRoom)) return true;
+    const mine = reachableRooms(s, room);
+    for (const r of shadeReach(s, shadeRoom)) if (mine.has(r) && !s.rooms[r]!.lamp) return true;
   }
   return false;
+}
+
+/**
+ * How often a player shifting at random wakes up: walk to any room you can
+ * reach, slide its row or column either way, repeat, for twice the fewest
+ * shifts. Boards that luck solves too often are rejected: every dream should
+ * be solved by reading it, not by spamming shifts. Deterministic per board.
+ */
+export function luck(s0: GameState, steps: number, tries = 200): number {
+  const rand = makeRand(hashString(s0.cells.map((r) => r.join(',')).join('/')));
+  const exits = s0.rooms.filter((r) => r.exit).map((r) => r.id);
+  const key = s0.rooms.find((r) => r.key)?.id;
+  let wins = 0;
+  for (let t = 0; t < tries; t++) {
+    let s = s0;
+    let held = key === undefined;
+    for (let k = 0; k <= steps; k++) {
+      const reach = reachableRooms(s, s.walker.room);
+      if (key !== undefined && reach.has(key)) held = true;
+      if (held && exits.some((e) => reach.has(e))) {
+        wins++;
+        break;
+      }
+      if (k === steps) break;
+      const moves: [number, ShiftAction][] = [];
+      for (const room of reach) {
+        const p = positionOf(s, room);
+        for (const [axis, index] of [['row', p.y], ['col', p.x]] as const) {
+          if (isLineLocked(s, axis, index)) continue;
+          for (const delta of [1, -1] as const) moves.push([room, { type: 'shift', axis, index, delta }]);
+        }
+      }
+      if (!moves.length) break;
+      const [room, a] = rand.pick(moves);
+      s = shift({ ...s, walker: { ...s.walker, room } }, a)!;
+    }
+  }
+  return wins / tries;
 }
 
 /** Does this board follow the recipe's rules? Runs the solver. */
@@ -109,6 +260,8 @@ export function evaluate(recipe: DreamRecipe, level: LevelFile): Verdict {
   const reach = reachableRooms(state, start);
   if (reach.has(exitRoom.id)) return { ok: false, reason: 'exit already open' };
   if (reach.has(fragRoom.id)) return { ok: false, reason: 'fragment already open' };
+  const keyRoom = state.rooms.find((r) => r.key);
+  if (keyRoom && reach.has(keyRoom.id)) return { ok: false, reason: 'key already open' };
 
   const shadeRoom = state.rooms.find((r) => r.shade);
   if (recipe.shade) {
@@ -137,6 +290,9 @@ export function evaluate(recipe: DreamRecipe, level: LevelFile): Verdict {
 
   // The Shade must matter: on the shortest way out, at some point it can reach you.
   if (recipe.shade && shadeRoom && !shadeMeetsYou(state, r.win, shadeRoom.id)) return { ok: false, reason: 'shade never reaches you' };
+
+  // No luck: random shifting must rarely wake you.
+  if (luck(state, par * 2) > (recipe.maxLuck ?? 0.08)) return { ok: false, reason: 'solvable by luck' };
 
   return { ok: true, par, fragPar: r.winWithFragment.length };
 }

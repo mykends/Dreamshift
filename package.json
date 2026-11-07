@@ -13,7 +13,8 @@
     "solve": "tsx tools/solve.ts",
     "gen": "tsx tools/generate.ts",
     "seeds": "tsx tools/seeds.ts",
-    "seeds:check": "tsx tools/seeds.ts --check"
+    "seeds:check": "tsx tools/seeds.ts --check",
+    "measure": "tsx tools/measure.ts"
   },
   "dependencies": {
     "phaser": "^3.90.0"

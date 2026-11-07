@@ -57,6 +57,13 @@ P = {
     "bolt": "#a9bde0", "bolt_d": "#6f7fa3", "chain": "#8a97b8",
     # ui
     "ui": "#d9d2ff", "ui_hi": "#ffffff", "ui_dim": "#4a4370", "panel": "#221d42",
+    # the house: kitchens, bathrooms, the phone
+    "steel": "#d3dbea", "steel_d": "#98a3bd", "porcelain": "#f4f1f8", "porcelain_d": "#c9c3d8",
+    "water": "#9fd3f0", "screen": "#7fd1c7", "screen_d": "#3b3b5c", "paper": "#f6edd9", "ink": "#3a2f4f",
+    "phone": "#c0475f", "phone_d": "#8e2f45", "box": "#c9a27a", "box_d": "#9c7a58", "fabric": "#9db7e0", "fabric_d": "#7392c4",
+    # the dream: odd things in the house
+    "eye_w": "#f2eee8", "iris": "#4f7fa6", "fish": "#ffb072", "fish_d": "#d9784a", "cloud": "#f3f0ff",
+    "hand": "#6a2a44", "drip": "#2c2440", "figure": "#0b0816",
 }
 C = {k: hexc(v) for k, v in P.items()}
 CLEAR = (0, 0, 0, 0)
@@ -67,6 +74,8 @@ WALLPAPERS = {  # (base, pattern, shadow)
     "peach": ("#f5cdb8", "#eab9a2", "#d9a48d"),
     "sky": ("#b8d4ef", "#a5c4e5", "#91b0d3"),
     "rose": ("#efc2d4", "#e2adc3", "#cf98af"),
+    "plank": ("#b89a80", "#a68770", "#8f735f"),   # attic boards
+    "stone": ("#9894ab", "#89859c", "#76728a"),   # the cellar
 }
 
 
@@ -180,20 +189,20 @@ def ladder(name: str, y0: int, y1: int) -> None:
 
 
 def void(i: int) -> None:
-    """Empty cell: a wisp of dream fog, so empty slots read as moving too."""
+    """A room that isn't there tonight: the inside of the house's walls (studs, lath, plaster)."""
     rng = random.Random(100 + i)
     img = new(CELL, CELL)
-    fog = hexc(P["night3"], 110)
-    fog2 = hexc(P["trim"], 60)
-    for _ in range(3):
-        cx, cy, r = rng.randint(8, 28), rng.randint(10, 26), rng.randint(5, 8)
-        d = ImageDraw.Draw(img)
-        d.ellipse([cx - r - 3, cy - r // 2, cx + r + 3, cy + r // 2], fill=fog)
-    for _ in range(4):
-        px(img, rng.randint(3, 32), rng.randint(3, 32), fog2)
-    # faint corner ticks mark the slot
-    for (x, y) in [(1, 1), (34, 1), (1, 34), (34, 34)]:
-        px(img, x, y, hexc(P["trim"], 90))
+    rect(img, 0, 0, CELL, CELL, hexc("#2f2742"))
+    for y in range(2, CELL, 4):  # lath
+        rect(img, 0, y, CELL, 2, hexc("#3a3050"))
+    for x in (0, 18):  # studs
+        rect(img, x, 0, 4, CELL, hexc("#4a3d5c"))
+        rect(img, x + 3, 0, 1, CELL, hexc("#271f37"))
+    for _ in range(5):  # plaster crumbs
+        px(img, rng.randint(5, 34), rng.randint(1, 34), hexc("#5b4d6e"))
+    if i == 2:  # a scrap of old wallpaper
+        rect(img, 7, 9, 7, 9, hexc("#8d7aa6", 160))
+        px(img, 9, 11, hexc("#b9a6dd")); px(img, 11, 14, hexc("#b9a6dd"))
     save(img, f"void_{i}.png")
 
 
@@ -593,6 +602,125 @@ def free_roam_tiles() -> None:
     save(sheet, "sleeper_top.png")
 
 
+
+# ================================================================ THE HOUSE
+# Every dream happens in your house: bedrooms, a kitchen, a bathroom, the living
+# room, a study, the hall, the attic and the cellar. Side-view props stand on the
+# floor (bottom row = floor); wall props hang. Then the DREAM: odd things that
+# don't belong, stranger in each act.
+def _img(w: int, h: int, draw) -> Image.Image:
+    img = new(w, h)
+    draw(img)
+    return img
+
+
+def house() -> None:
+    c = C
+    side: dict[str, Image.Image] = {}
+    side["fridge"] = _img(10, 18, lambda i: (rect(i, 0, 0, 10, 18, c["frame"]), rect(i, 1, 1, 8, 16, c["steel"]),
+        rect(i, 1, 6, 8, 1, c["steel_d"]), rect(i, 7, 2, 1, 3, c["steel_d"]), rect(i, 7, 8, 1, 4, c["steel_d"]), rect(i, 2, 9, 3, 2, c["fish"])))
+    side["stove"] = _img(12, 10, lambda i: (rect(i, 0, 0, 12, 10, c["frame"]), rect(i, 1, 1, 10, 8, c["porcelain"]), rect(i, 1, 1, 10, 2, c["screen_d"]),
+        px(i, 3, 1, c["phone"]), px(i, 8, 1, c["phone"]), rect(i, 2, 4, 8, 4, c["porcelain_d"]), rect(i, 3, 5, 6, 2, c["screen_d"])))
+    side["sink"] = _img(14, 12, lambda i: (rect(i, 0, 3, 14, 9, c["frame"]), rect(i, 1, 4, 12, 7, c["wood"]), rect(i, 0, 2, 14, 2, c["steel"]),
+        rect(i, 6, 0, 1, 3, c["steel_d"]), rect(i, 6, 0, 3, 1, c["steel_d"]), rect(i, 3, 6, 3, 4, c["wood_d"]), rect(i, 8, 6, 3, 4, c["wood_d"])))
+    side["tub"] = _img(22, 10, lambda i: (rect(i, 0, 1, 22, 7, c["porcelain_d"]), rect(i, 1, 1, 20, 6, c["porcelain"]), rect(i, 2, 1, 18, 2, c["water"]),
+        rect(i, 2, 8, 2, 2, c["frame"]), rect(i, 18, 8, 2, 2, c["frame"]), rect(i, 19, 0, 2, 1, c["steel_d"])))
+    side["toilet"] = _img(8, 11, lambda i: (rect(i, 5, 0, 3, 6, c["porcelain_d"]), rect(i, 0, 5, 8, 2, c["porcelain"]), rect(i, 1, 7, 5, 4, c["porcelain"]), rect(i, 1, 10, 5, 1, c["porcelain_d"])))
+    side["sofa"] = _img(22, 11, lambda i: (rect(i, 0, 2, 22, 8, c["frame"]), rect(i, 1, 3, 20, 4, c["fabric"]), rect(i, 3, 6, 16, 3, c["fabric_d"]),
+        rect(i, 0, 4, 3, 5, c["fabric_d"]), rect(i, 19, 4, 3, 5, c["fabric_d"]), rect(i, 1, 10, 2, 1, c["wood_d"]), rect(i, 19, 10, 2, 1, c["wood_d"])))
+    side["tv"] = _img(12, 14, lambda i: (rect(i, 0, 0, 12, 9, c["frame"]), rect(i, 1, 1, 10, 7, c["screen"]), px(i, 3, 3, c["white"]),
+        rect(i, 2, 9, 8, 5, c["wood_d"]), rect(i, 3, 10, 6, 1, c["wood"])))
+    def books(i):
+        rect(i, 0, 0, 10, 18, c["frame"]); rect(i, 1, 1, 8, 16, c["wood_d"])
+        for y in (1, 7, 13):
+            for k, col in enumerate(["phone", "fabric", "paper", "leaf", "sun2", "pj_d"]):
+                if k < 4 + y % 3:
+                    rect(i, 1 + k * 1 + (1 if k > 2 else 0), y + (1 if k % 2 else 0), 1, 5 - (1 if k % 2 else 0), c[col])
+            rect(i, 1, y + 5, 8, 1, c["frame"])
+    side["bookcase"] = _img(10, 18, books)
+    side["desk"] = _img(18, 12, lambda i: (rect(i, 0, 4, 18, 2, c["wood_l"]), rect(i, 0, 6, 2, 6, c["wood_d"]), rect(i, 12, 6, 6, 6, c["wood"]),
+        rect(i, 13, 7, 4, 1, c["wood_d"]), rect(i, 13, 9, 4, 1, c["wood_d"]), rect(i, 3, 1, 5, 3, c["phone"]), rect(i, 2, 0, 7, 1, c["phone_d"]), rect(i, 10, 2, 3, 2, c["paper"])))
+    side["wardrobe"] = _img(12, 20, lambda i: (rect(i, 0, 0, 12, 20, c["frame"]), rect(i, 1, 1, 10, 18, c["wood"]), rect(i, 6, 1, 1, 18, c["wood_d"]),
+        px(i, 4, 9, c["sun2"]), px(i, 8, 9, c["sun2"]), rect(i, 1, 18, 10, 1, c["wood_d"])))
+    side["coatrack"] = _img(8, 18, lambda i: (rect(i, 3, 1, 2, 17, c["wood_d"]), rect(i, 1, 0, 6, 1, c["wood_d"]), rect(i, 0, 2, 3, 7, c["fabric"]),
+        rect(i, 5, 2, 3, 6, c["phone_d"]), rect(i, 1, 17, 6, 1, c["wood_d"])))
+    side["boxes"] = _img(16, 12, lambda i: (rect(i, 0, 4, 9, 8, c["box_d"]), rect(i, 1, 5, 7, 6, c["box"]), rect(i, 3, 5, 3, 1, c["paper"]),
+        rect(i, 8, 0, 8, 12, c["box_d"]), rect(i, 9, 1, 6, 10, c["box"]), rect(i, 9, 5, 6, 1, c["box_d"])))
+    side["trunk"] = _img(14, 9, lambda i: (rect(i, 0, 1, 14, 8, c["frame"]), rect(i, 1, 2, 12, 6, c["wood_d"]), rect(i, 1, 0, 12, 2, c["wood"]),
+        rect(i, 6, 3, 2, 2, c["sun2"]), rect(i, 3, 2, 1, 6, c["bolt_d"]), rect(i, 10, 2, 1, 6, c["bolt_d"])))
+    side["pipes"] = _img(10, 18, lambda i: (rect(i, 2, 0, 2, 18, c["bolt_d"]), rect(i, 6, 0, 2, 12, c["bolt_d"]), rect(i, 6, 11, 4, 2, c["bolt_d"]),
+        rect(i, 1, 6, 4, 1, c["bolt"]), rect(i, 5, 3, 4, 1, c["bolt"]), px(i, 3, 15, c["water"])))
+
+    # things that hang on walls
+    side["mirror"] = _img(8, 11, lambda i: (rect(i, 0, 0, 8, 11, c["wood_d"]), rect(i, 1, 1, 6, 9, c["steel"]), rect(i, 2, 2, 1, 4, c["white"])))
+    side["calendar"] = _img(7, 9, lambda i: (rect(i, 0, 0, 7, 9, c["paper"]), rect(i, 0, 0, 7, 2, c["phone"]),
+        [px(i, 1 + (k % 3) * 2, 3 + (k // 3) * 2, c["ink"]) for k in range(9)], px(i, 5, 7, c["phone"])))
+    side["wallphone"] = _img(7, 12, lambda i: (rect(i, 0, 0, 7, 8, c["phone_d"]), rect(i, 1, 1, 5, 6, c["phone"]), rect(i, 2, 2, 3, 3, c["paper"]),
+        [px(i, 3, y, c["frame"]) for y in range(8, 12)]))
+    side["photo"] = _img(9, 7, lambda i: (rect(i, 0, 0, 9, 7, c["wood_d"]), rect(i, 1, 1, 7, 5, c["sky" if False else "pj"]),
+        rect(i, 2, 3, 2, 3, c["cap_d"]), rect(i, 5, 2, 2, 4, c["fabric_d"]), px(i, 2, 2, c["skin"]), px(i, 5, 1, c["skin"])))
+
+    # ---- the dream: act 1 (whimsy)
+    side["odd_teacup"] = _img(7, 5, lambda i: (rect(i, 0, 0, 6, 4, c["porcelain"]), rect(i, 1, 0, 4, 1, c["water"]), px(i, 6, 1, c["porcelain"]), px(i, 6, 2, c["porcelain"]), rect(i, 0, 4, 7, 1, c["porcelain_d"])))
+    side["odd_fish"] = _img(8, 5, lambda i: (rect(i, 1, 1, 5, 3, c["fish"]), rect(i, 2, 0, 3, 5, c["fish"]), rect(i, 6, 0, 2, 1, c["fish_d"]), rect(i, 6, 4, 2, 1, c["fish_d"]), px(i, 6, 2, c["fish_d"]), px(i, 2, 2, c["frame"])))
+    side["odd_tinydoor"] = _img(5, 8, lambda i: (rect(i, 0, 0, 5, 8, c["frame"]), rect(i, 1, 1, 3, 7, c["frag"]), px(i, 3, 4, c["sun2"])))
+    side["odd_cloud"] = _img(14, 6, lambda i: (ImageDraw.Draw(i).ellipse([0, 2, 7, 5], fill=c["cloud"]), ImageDraw.Draw(i).ellipse([4, 0, 11, 5], fill=c["cloud"]), ImageDraw.Draw(i).ellipse([8, 2, 13, 5], fill=c["cloud"])))
+    # ---- act 2 (surreal)
+    def melt(i):
+        d = ImageDraw.Draw(i); d.ellipse([0, 0, 9, 7], fill=c["sun1"]); d.ellipse([1, 1, 8, 6], fill=c["paper"])
+        rect(i, 3, 6, 3, 3, c["sun1"]); rect(i, 4, 9, 1, 3, c["sun1"]); px(i, 4, 3, c["ink"]); px(i, 5, 3, c["ink"]); px(i, 5, 4, c["ink"])
+    side["odd_meltclock"] = _img(10, 12, melt)
+    def stairs(i):
+        for k in range(6):
+            rect(i, k * 2, 10 - k * 2, 14 - k * 2, 2, c["wood_l" if k % 2 else "wood"])
+        rect(i, 12, 0, 2, 2, c["frame"])
+    side["odd_wallstairs"] = _img(14, 12, stairs)
+    side["odd_door"] = _img(10, 18, lambda i: (rect(i, 0, 0, 10, 18, c["frame"]), rect(i, 1, 1, 8, 17, c["wood"]), rect(i, 2, 2, 6, 6, c["wood_d"]), rect(i, 2, 10, 6, 6, c["wood_d"]), px(i, 7, 9, c["sun2"])))
+    side["odd_eye"] = _img(10, 6, lambda i: (ImageDraw.Draw(i).ellipse([0, 0, 9, 5], fill=c["frame"]), ImageDraw.Draw(i).ellipse([1, 1, 8, 4], fill=c["eye_w"])))
+    side["odd_pupil"] = _img(3, 3, lambda i: (rect(i, 0, 0, 3, 3, c["iris"]), px(i, 1, 1, c["figure"])))
+    # ---- act 3 (nightmare): the phone, everywhere
+    side["odd_phone"] = _img(10, 7, lambda i: (rect(i, 1, 3, 8, 4, c["phone"]), rect(i, 0, 1, 10, 2, c["phone_d"]), rect(i, 3, 4, 4, 2, c["paper"]), px(i, 4, 4, c["ink"]), px(i, 6, 5, c["ink"])))
+    def cords(i):
+        for k, x in enumerate((2, 9, 15, 22)):
+            for y in range(0, 14 + (k % 2) * 6):
+                px(i, x + (1 if (y // 3) % 2 else 0), y, c["phone_d"])
+            rect(i, x - 1, 14 + (k % 2) * 6, 3, 2, c["phone"])
+    side["odd_cords"] = _img(26, 22, cords)
+    def hands(i):
+        for (ox, oy) in ((0, 2), (7, 0)):
+            rect(i, ox + 1, oy + 4, 4, 4, c["hand"])
+            for f in range(4):
+                rect(i, ox + f + (1 if f else 0), oy + (1 if f in (0, 3) else 0), 1, 4, c["hand"])
+    side["odd_hands"] = _img(13, 10, hands)
+    side["odd_faceless"] = _img(9, 11, lambda i: (rect(i, 0, 0, 9, 11, c["wood_d"]), rect(i, 1, 1, 7, 9, c["fabric_d"]), ImageDraw.Draw(i).ellipse([2, 1, 6, 6], fill=c["skin"]), rect(i, 2, 7, 5, 3, c["ink"])))
+    side["odd_window"] = _img(8, 8, lambda i: (rect(i, 0, 0, 8, 8, c["wood_d"]), rect(i, 1, 1, 6, 6, c["night2"]), rect(i, 3, 2, 2, 2, c["figure"]), rect(i, 2, 4, 4, 3, c["figure"]), px(i, 3, 2, c["phone"]), px(i, 4, 2, c["phone"])))
+    side["odd_drip"] = _img(3, 6, lambda i: (rect(i, 0, 0, 3, 2, c["drip"]), rect(i, 1, 2, 1, 3, c["drip"]), px(i, 1, 5, c["drip"])))
+    for name, img in side.items():
+        save(img, f"house_{name}.png")
+
+    # top-down furniture, one 8x8 tile each (frames continue tiles_top after the first six)
+    T = {}
+    T["sofa"] = _img(8, 8, lambda i: (rect(i, 0, 1, 8, 7, c["fabric_d"]), rect(i, 1, 3, 6, 4, c["fabric"])))
+    T["tv"] = _img(8, 8, lambda i: (rect(i, 0, 2, 8, 4, c["frame"]), rect(i, 1, 3, 6, 2, c["screen"])))
+    T["counter"] = _img(8, 8, lambda i: (rect(i, 0, 0, 8, 8, c["wood_d"]), rect(i, 1, 1, 6, 6, c["steel"]), rect(i, 2, 2, 3, 3, c["steel_d"])))
+    T["tub"] = _img(8, 8, lambda i: (rect(i, 0, 0, 8, 8, c["porcelain_d"]), rect(i, 1, 1, 6, 6, c["water"])))
+    T["toilet"] = _img(8, 8, lambda i: (rect(i, 2, 0, 4, 2, c["porcelain_d"]), ImageDraw.Draw(i).ellipse([1, 2, 6, 7], fill=c["porcelain"]), ImageDraw.Draw(i).ellipse([2, 3, 5, 6], fill=c["water"])))
+    T["desk"] = _img(8, 8, lambda i: (rect(i, 0, 1, 8, 6, c["wood_l"]), rect(i, 1, 2, 3, 2, c["phone"]), rect(i, 5, 3, 2, 3, c["paper"])))
+    T["box"] = _img(8, 8, lambda i: (rect(i, 0, 0, 8, 8, c["box_d"]), rect(i, 1, 1, 6, 6, c["box"]), rect(i, 3, 0, 2, 8, c["paper"])))
+    T["shelf"] = _img(8, 8, lambda i: (rect(i, 0, 0, 8, 4, c["wood_d"]), [rect(i, k * 2, 1, 1, 2, c[col]) for k, col in enumerate(["phone", "fabric", "leaf", "sun2"])]))
+    for name, img in T.items():
+        save(img, f"top_{name}.png")
+    # the hiding wardrobe, from above: 16x16, doors ajar
+    ward = new(16, 16)
+    rect(ward, 0, 0, 16, 16, C["frame"]); rect(ward, 1, 1, 14, 14, C["wood_d"]); rect(ward, 2, 2, 12, 11, C["figure"])
+    rect(ward, 1, 13, 6, 3, C["wood"]); rect(ward, 9, 13, 6, 3, C["wood"]); px(ward, 6, 14, C["sun2"]); px(ward, 9, 14, C["sun2"])
+    save(ward, "top_wardrobe.png")
+    # top-down dream things
+    save(_img(8, 6, lambda i: (rect(i, 0, 2, 8, 3, c["paper"]), rect(i, 3, 0, 2, 2, c["paper"]), rect(i, 1, 4, 6, 1, c["porcelain_d"]))), "top_odd_boat.png")
+    save(_img(16, 12, lambda i: (ImageDraw.Draw(i).ellipse([0, 0, 15, 11], fill=c["cap_d"]), ImageDraw.Draw(i).ellipse([3, 3, 12, 8], fill=c["eye_w"]), ImageDraw.Draw(i).ellipse([6, 4, 9, 7], fill=c["iris"]))), "top_odd_rug.png")
+    save(_img(14, 10, lambda i: (ImageDraw.Draw(i).ellipse([0, 0, 13, 9], fill=c["drip"]), ImageDraw.Draw(i).ellipse([3, 2, 8, 5], fill=hexc("#4a3d68")))), "top_odd_puddle.png")
+
+
 # ================================================================ THE SHADE (nightmare)
 def shade() -> None:
     body = hexc("#0b0816")
@@ -655,6 +783,7 @@ def main() -> None:
     background()
     free_roam_tiles()
     shade()
+    house()
     print(f"wrote {len(list(OUT.glob('*.png')))} PNGs to {OUT}")
 
 

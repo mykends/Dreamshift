@@ -9,10 +9,10 @@ const manifest = seeds as SeedManifest;
 const ALL_SEEDS = Array.from({ length: SEED_MAX - SEED_MIN + 1 }, (_, i) => SEED_MIN + i);
 
 describe('procedural dreams', () => {
-  it('has 15 dreams with unique ids, all on a board that fits the screen', () => {
+  it('has 15 dreams with unique ids, all on a board that fits the screen (wide ones scroll sideways)', () => {
     expect(DREAM_COUNT).toBe(15);
     expect(new Set(RECIPES.map((r) => r.id)).size).toBe(15);
-    for (const r of RECIPES) expect(r.w * 80 <= 480 && r.h * 64 <= 270 - 52).toBe(true);
+    for (const r of RECIPES) if (!r.pattern) expect(r.w * 80 <= 480 && r.h * 64 <= 270 - 52, r.id).toBe(true);
   });
 
   it('seeds.json covers seeds 1..1000 of every dream', () => {

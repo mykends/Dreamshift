@@ -21,6 +21,12 @@ export interface FreeSolveResult {
   readonly exhaustive: boolean;
 }
 
+/** The room joined to this one by a numbered door, if any. */
+export function portalPartner(state: GameState, id: RoomId): RoomId | undefined {
+  const p = state.rooms[id]!.portal;
+  return p ? state.rooms.find((r) => r.portal === p && r.id !== id)?.id : undefined;
+}
+
 /** Every room the player can walk to from `from` without shifting. */
 export function reachableRooms(state: GameState, from: RoomId): Set<RoomId> {
   const seen = new Set<RoomId>([from]);
@@ -28,12 +34,14 @@ export function reachableRooms(state: GameState, from: RoomId): Set<RoomId> {
   while (stack.length) {
     const id = stack.pop()!;
     const { x, y } = positionOf(state, id);
-    for (const d of [0, 1, 2, 3] as const) {
-      if (!canPass(state, x, y, d)) continue;
-      const next = roomAt(state, x + DX[d], y + DY[d])!;
-      if (!seen.has(next)) {
-        seen.add(next);
-        stack.push(next);
+    const next: RoomId[] = [];
+    for (const d of [0, 1, 2, 3] as const) if (canPass(state, x, y, d)) next.push(roomAt(state, x + DX[d], y + DY[d])!);
+    const p = portalPartner(state, id);
+    if (p !== undefined) next.push(p);
+    for (const n of next) {
+      if (!seen.has(n)) {
+        seen.add(n);
+        stack.push(n);
       }
     }
   }
@@ -45,10 +53,15 @@ export function solveFree(initial: GameState, opts: { maxShifts?: number; maxSta
   const maxStates = opts.maxStates ?? 400_000;
   const exitRooms = initial.rooms.filter((r) => r.exit).map((r) => r.id);
   const fragRoom = initial.rooms.find((r) => r.fragment)?.id;
+  const keyRoom = initial.rooms.find((r) => r.key)?.id;
+  // One-way doors make walking directional: then a region is its exact set of rooms.
+  const directed = initial.rooms.some((r) => r.inOnly);
 
   interface Node {
     state: GameState;
     frag: boolean;
+    /** Has held the key (dreams with a locked waking door). */
+    key: boolean;
     parent: Node | null;
     step: FreeStep | null;
     depth: number;
@@ -58,18 +71,19 @@ export function solveFree(initial: GameState, opts: { maxShifts?: number; maxSta
     for (let c: Node | null = n; c?.step; c = c.parent) out.push(c.step);
     return out.reverse();
   };
-  const keyOf = (s: GameState, reach: Set<RoomId>, frag: boolean) =>
-    `${s.cells.map((r) => r.join(',')).join('/')}|${Math.min(...reach)}|${frag ? 1 : 0}`;
+  const keyOf = (s: GameState, reach: Set<RoomId>, frag: boolean, key: boolean) =>
+    `${s.cells.map((r) => r.join(',')).join('/')}|${directed ? [...reach].sort((a, b) => a - b).join('.') : Math.min(...reach)}|${frag ? 1 : 0}${key ? 1 : 0}`;
 
   const seen = new Set<string>();
   let frontier: Node[] = [];
-  const visit = (state: GameState, parent: Node | null, step: FreeStep | null, depth: number, prevFrag: boolean) => {
+  const visit = (state: GameState, parent: Node | null, step: FreeStep | null, depth: number, prevFrag: boolean, prevKey: boolean) => {
     const reach = reachableRooms(state, state.walker.room);
     const frag = prevFrag || (fragRoom !== undefined && reach.has(fragRoom));
-    const key = keyOf(state, reach, frag);
-    if (seen.has(key)) return null;
-    seen.add(key);
-    const node: Node = { state, frag, parent, step, depth };
+    const key = prevKey || keyRoom === undefined || reach.has(keyRoom);
+    const id = keyOf(state, reach, frag, key);
+    if (seen.has(id)) return null;
+    seen.add(id);
+    const node: Node = { state, frag, key, parent, step, depth };
     frontier.push(node);
     return { node, reach };
   };
@@ -77,12 +91,12 @@ export function solveFree(initial: GameState, opts: { maxShifts?: number; maxSta
   let win: FreeStep[] | null = null;
   let winWithFragment: FreeStep[] | null = null;
   const check = (node: Node, reach: Set<RoomId>) => {
-    if (!exitRooms.some((e) => reach.has(e))) return;
+    if (!node.key || !exitRooms.some((e) => reach.has(e))) return;
     win ??= path(node);
     if (node.frag) winWithFragment ??= path(node);
   };
 
-  const first = visit(initial, null, null, 0, false)!;
+  const first = visit(initial, null, null, 0, false, false)!;
   check(first.node, first.reach);
   let truncated = false;
 
@@ -102,7 +116,7 @@ export function solveFree(initial: GameState, opts: { maxShifts?: number; maxSta
             const a: ShiftAction = { type: 'shift', axis, index, delta };
             const moved = shift({ ...node.state, walker: { ...node.state.walker, room } }, a);
             if (!moved) continue;
-            const v = visit(moved, node, { at, shift: a }, node.depth + 1, node.frag);
+            const v = visit(moved, node, { at, shift: a }, node.depth + 1, node.frag, node.key);
             if (v) check(v.node, v.reach);
           }
         }

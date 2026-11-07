@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { E, N, S, W, applyAction, parseLevel, positionOf, Session, LevelError, solve } from './index';
+import { E, N, S, W, applyAction, parseLevel, positionOf, reachableRooms, Session, LevelError, solve, solveFree } from './index';
 import type { Action, LevelFile } from './index';
 import { LEVELS, hasFragment } from '../levels';
 
@@ -70,6 +70,20 @@ describe('shifting', () => {
     expect(applyAction(s, { type: 'shift', axis: 'col', index: 1, delta: 1 })).toBeNull();
     expect(applyAction(s, { type: 'shift', axis: 'col', index: 0, delta: 1 })).not.toBeNull();
   });
+
+  it('linked rows slide together, and lock together', () => {
+    const s = parseLevel({ ...lvl(['E@ - -', '- - -', 'W - WX']), linkedRows: [[0, 2]] });
+    const next = applyAction(s, { type: 'shift', axis: 'row', index: 2, delta: 1 })!;
+    expect(positionOf(next, s.walker.room)).toEqual({ x: 1, y: 0 });
+    const pinned = parseLevel({ ...lvl(['E@ - -', '- - -', 'W - WX*']), linkedRows: [[0, 2]] });
+    expect(applyAction(pinned, { type: 'shift', axis: 'row', index: 0, delta: 1 })).toBeNull();
+  });
+
+  it('in a rows-only dream, columns never slide', () => {
+    const s = parseLevel({ ...lvl(['E@ - -', '- - WX']), slides: 'row' });
+    expect(applyAction(s, { type: 'shift', axis: 'row', index: 0, delta: 1 })).not.toBeNull();
+    expect(applyAction(s, { type: 'shift', axis: 'col', index: 0, delta: 1 })).toBeNull();
+  });
 });
 
 describe('win, fragment, session', () => {
@@ -117,4 +131,36 @@ describe('shipped levels', () => {
       }
     }
   }, 30_000);
+});
+
+describe('free-roam rooms', () => {
+  it('a lowercase door lets you in but never out', () => {
+    // top room drops into the bottom one; no way back up
+    const s = parseLevel(lvl(['S@', 'nX']));
+    const top = s.walker.room;
+    const bottom = s.rooms.find((r) => r.exit)!.id;
+    expect(reachableRooms(s, top).has(bottom)).toBe(true);
+    expect(reachableRooms(s, bottom).has(top)).toBe(false);
+  });
+
+  it('numbered doors join rooms anywhere on the board', () => {
+    const s = parseLevel(lvl(['E@1 - - -', '- - - WX1']));
+    expect(reachableRooms(s, s.walker.room).size).toBe(2);
+    expect(() => parseLevel(lvl(['E@1 - WX']))).toThrow(LevelError);
+  });
+
+  it('a locked waking door needs the key first', () => {
+    // walker | key | exit, all open: no shifts needed
+    expect(solveFree(parseLevel(lvl(['E@ EWk WX']))).win).toEqual([]);
+    // The door is open but the key is sealed off: slide your column down (meet the key), and back up.
+    const locked = parseLevel(lvl(['ES@ WX', '- Wk']));
+    expect(solveFree(locked).win).toHaveLength(2);
+    expect(solveFree({ ...locked, rooms: locked.rooms.map((r) => ({ ...r, key: false })) }).win).toEqual([]);
+  });
+
+  it('parses lamps, keys and the Shade', () => {
+    const s = parseLevel(lvl(['EW!L E@k WX']));
+    expect(s.rooms[0]).toMatchObject({ shade: true, lamp: true });
+    expect(s.rooms[1]).toMatchObject({ key: true });
+  });
 });

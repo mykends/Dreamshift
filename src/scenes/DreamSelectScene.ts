@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { RECIPES } from '../procgen';
+import { NIGHT_CLOCK } from '../story';
 import { GAME_W, TEXT } from '../view/constants';
 import { loadProgress, unlockAll, urlSeed } from '../view/progress';
+import { type ControlLayout, controlLayout, setControlLayout } from '../view/settings';
 import { label, textButton } from '../view/ui';
 
 const VIEW: Record<string, string> = { side: 'side view', top: 'from above', flipped: 'upside down' };
@@ -43,10 +45,10 @@ export class DreamSelectScene extends Phaser.Scene {
       draw(false);
       const color = unlocked ? (done ? TEXT.sun : TEXT.ui) : TEXT.dim;
       label(this, x + 5, y + 7, String(i + 1), { origin: [0, 0.5], color });
-      const seed = forced ?? progress.seeds[dream.id];
-      if (unlocked && seed) label(this, x + cw - 4, y + 7, `#${seed}`, { origin: [1, 0.5], color: TEXT.dim });
+      // The nightstand clock: it creeps toward seven, the time the Sunday calls came.
+      label(this, x + cw - 4, y + 7, NIGHT_CLOCK[i] ?? '', { origin: [1, 0.5], color: TEXT.dim });
       label(this, x + cw / 2, y + 20, dream.name.toLowerCase(), { origin: [0.5, 0.5], color, align: 'center', wrap: cw - 6 });
-      const view = dream.shade ? (dream.dark ? 'hunted · dark' : 'hunted') : dream.dark ? 'dark' : (VIEW[dream.perspective] ?? '');
+      const view = dream.card ?? (dream.shade ? (dream.dark ? 'hunted · dark' : 'hunted') : dream.dark ? 'dark' : (VIEW[dream.perspective] ?? ''));
       label(this, x + cw / 2, y + 34, view, { origin: [0.5, 0.5], color: unlocked ? TEXT.frag : TEXT.dim });
       if (unlocked) {
         const frag = progress.fragments.includes(dream.name);
@@ -58,8 +60,21 @@ export class DreamSelectScene extends Phaser.Scene {
         this.add.image(x + cw / 2, y + ch - 8, 'icon_lock').setAlpha(0.6).setScale(0.75);
       }
     });
-    label(this, GAME_W / 2, 230, 'wasd / arrows move.  shift + direction shifts the dream.  n: dream it differently', { origin: [0.5, 0.5], color: TEXT.ui });
-    textButton(this, GAME_W / 2, 252, 'back', () => this.scene.start('title'));
+    // Two layouts: one hand for everything, or one hand moves (IJKL) while the other shifts (Shift + WASD).
+    const HELP: Record<ControlLayout, string> = {
+      classic: 'wasd / arrows move.  shift + direction shifts the dream.  n: dream it differently',
+      split: 'ijkl / arrows move.  shift + wasd shifts the dream.  n: dream it differently',
+    };
+    const NAME: Record<ControlLayout, string> = { classic: 'controls: wasd  (c to change)', split: 'controls: ijkl + wasd  (c to change)' };
+    const help = label(this, GAME_W / 2, 226, HELP[controlLayout()], { origin: [0.5, 0.5], color: TEXT.ui });
+    const toggle = () => {
+      setControlLayout(controlLayout() === 'classic' ? 'split' : 'classic');
+      help.setText(HELP[controlLayout()]);
+      layoutButton.setText(NAME[controlLayout()]);
+    };
+    const layoutButton = textButton(this, GAME_W / 2 - 60, 250, NAME[controlLayout()], toggle);
+    this.input.keyboard?.on('keydown-C', toggle);
+    textButton(this, GAME_W / 2 + 90, 250, 'back', () => this.scene.start('title'));
     this.input.keyboard?.on('keydown-ESC', () => this.scene.start('title'));
     this.add.image(0, 0, 'vignette').setOrigin(0);
     this.cameras.main.fadeIn(300, 20, 17, 40);
