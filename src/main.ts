@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { installAudio } from './audio';
 import { BootScene } from './scenes/BootScene';
 import { DreamScene } from './scenes/DreamScene';
 import { DreamSelectScene } from './scenes/DreamSelectScene';
@@ -20,6 +21,7 @@ const game = new Phaser.Game({
   // Free-roam dreams are the main game; Select/Game are the earlier turn-based mode (?mode=turn).
   scene: [BootScene, TitleScene, DreamSelectScene, DreamScene, SelectScene, GameScene],
 });
+installAudio(game); // saved mute setting; M toggles sound anywhere
 
 // Dev builds only: lets test scripts inspect the running game.
 if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;

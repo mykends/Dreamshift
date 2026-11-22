@@ -22,6 +22,7 @@ import {
 } from '../logic';
 import { DREAM_COUNT, RECIPES, dreamAt, randomSeed, type Dream } from '../procgen';
 import { ENDING, interludeLine, phoneRoom, tear } from '../story';
+import { ENDING_TRACK, ambienceFor, actOf, detuneFor, loop, playMusic, sfx, slideFor, trackFor, type Loop, type SfxKey, type SfxOptions } from '../audio';
 import { MARK_COLORS, buildDreamRoom, type DreamRoomView, type RoomViewOptions } from '../dream/DreamRoomView';
 import { SHADE, Shade, type ShadeWorld } from '../dream/Shade';
 import type { Point } from '../dream/path';
@@ -211,6 +212,17 @@ export class DreamScene extends Phaser.Scene {
   private controls?: Phaser.GameObjects.Text;
   private nextView?: Phaser.GameObjects.Text;
 
+  // --- sound (audio.ts)
+  /** When the last footstep played, and whether you were in the air last frame. */
+  private stepAt = 0;
+  private wasAirborne = false;
+  private airAt = 0;
+  /** Your heartbeat: it quickens and grows louder as the Shade closes in. */
+  private heartbeat?: Loop;
+  /** Act 3: the phone rings the first time you walk into its room. */
+  private phoneRang = false;
+  private bumpAt = 0;
+
   constructor() {
     super('dream');
   }
@@ -255,6 +267,17 @@ export class DreamScene extends Phaser.Scene {
     this.seenHiding = false;
     this.controls = undefined;
     this.nextView = undefined;
+    this.stepAt = 0;
+    this.wasAirborne = false;
+    this.airAt = 0;
+    this.heartbeat = undefined;
+    this.phoneRang = false;
+    this.bumpAt = 0;
+  }
+
+  /** A sound effect, pitched for this act. */
+  private play(key: SfxKey, o: SfxOptions = {}): void {
+    sfx(this, key, { ...o, detune: (o.detune ?? 0) + detuneFor(this.index) });
   }
 
   create(): void {
@@ -346,7 +369,17 @@ export class DreamScene extends Phaser.Scene {
     kb.on('keydown-Z', () => this.undo());
     kb.on('keydown-R', () => this.scene.restart({ index: this.index, seed: this.dreamSeed }));
     kb.on('keydown-N', () => this.reroll());
-    kb.on('keydown-ESC', () => this.scene.start('dreams'));
+    kb.on('keydown-ESC', () => {
+      sfx(this, 'back');
+      this.scene.start('dreams');
+    });
+
+    // --- sound: this dream's track, the bed under it, and your heartbeat if something hunts you
+    playMusic(this, trackFor(this.index));
+    const bed = ambienceFor(this.index, this.dream.recipe);
+    if (bed) loop(this, bed);
+    if (this.shade) this.heartbeat = loop(this, 'heartbeat', 0) ?? undefined;
+    if (this.candles) this.time.delayedCall(500, () => this.play('match')); // the candles are lit
 
     this.ambience();
     this.intro(level.name);
@@ -666,6 +699,7 @@ export class DreamScene extends Phaser.Scene {
       const v = new Phaser.Math.Vector2((right ? 1 : 0) - (left ? 1 : 0), (down ? 1 : 0) - (up ? 1 : 0)).normalize().scale(FEEL.walkTop);
       this.player.setVelocity(v.x, v.y);
       this.animate(v.x, v.y);
+      this.footsteps(v.x !== 0 || v.y !== 0, 300);
     } else {
       this.platform(left, right, up, down);
     }
@@ -748,16 +782,36 @@ export class DreamScene extends Phaser.Scene {
       this.player.anims.play('sleeper-climb', true);
       if (!up && !down) this.player.anims.pause();
       else this.player.anims.resume();
+      this.footsteps(up || down, 420, 0.6); // rungs: slower and softer
+      this.wasAirborne = false;
       return;
     }
     b.setAllowGravity(true);
     b.setVelocityX(dir * FEEL.run);
+    // Only a real fall or jump lands. Walking over tile seams can lift you for a frame or two,
+    // and a landing on top of a footstep sounded like a double step.
+    if (!onGround && !this.wasAirborne) this.airAt = now;
+    if (onGround && this.wasAirborne && now - this.airAt > 150) {
+      this.play('land');
+      this.stepAt = now; // the landing is this step
+    }
+    this.wasAirborne = !onGround;
+    this.footsteps(onGround && dir !== 0, 280);
     // Coyote time: you can still jump for 90 ms after walking off a ledge.
     if (jumpKey && now - this.groundAt < 90) {
       b.setVelocityY(-FEEL.jump * g);
       this.jumpAt = this.awayAt = this.groundAt = -1e9;
     }
     this.animate(dir, onGround ? 0 : 1);
+  }
+
+  /** Wood underfoot from the side; seen from above you're on rugs, so the steps are softer and vary. */
+  private footsteps(moving: boolean, gapMs: number, volume = 1): void {
+    const now = this.time.now;
+    if (!moving || now - this.stepAt < gapMs) return;
+    this.stepAt = now;
+    const key: SfxKey = this.perspective === 'top' ? (`step_carpet_${Phaser.Math.Between(0, 4)}` as SfxKey) : 'step';
+    this.play(key, { volume, rate: Phaser.Math.FloatBetween(0.9, 1.1) });
   }
 
   private animate(vx: number, vy: number): void {
@@ -829,10 +883,12 @@ export class DreamScene extends Phaser.Scene {
     const after = shift(before, a);
     if (!after) {
       this.cameras.main.shake(120, 0.004);
+      this.bump();
       return;
     }
     this.history.push(this.snapshot());
     this.shifting = true;
+    this.play(slideFor(this.index), { volume: 0.7, rate: Phaser.Math.FloatBetween(0.95, 1.05) });
     this.clearGuide();
     this.seals.clear();
     // The house's collision is about to be wrong everywhere: only your own room's (below) counts.
@@ -957,6 +1013,7 @@ export class DreamScene extends Phaser.Scene {
     this.shade?.eyes.setVisible(true);
     this.shade?.invalidate();
     this.hear(); // every shift makes a sound
+    this.play('thud'); // ...and here it is: the rooms settle into place
     if (this.dream.level.cycle) {
       this.setPerspective(this.nextPerspective());
       this.cameras.main.flash(260, 200, 190, 255);
@@ -1072,6 +1129,7 @@ export class DreamScene extends Phaser.Scene {
     this.restore(snap);
     this.movedAt = this.time.now;
     this.hear(); // undoing a shift makes a sound too
+    this.play('undo');
     this.cameras.main.flash(140, 60, 50, 110);
   }
 
@@ -1097,6 +1155,14 @@ export class DreamScene extends Phaser.Scene {
       const d = Phaser.Math.Distance.Between(pc.x, pc.y, this.shade.center.x, this.shade.center.y);
       const dread = Phaser.Math.Clamp(1 - (d - 12) / 90, 0, 1);
       this.dread?.setAlpha(dread * (this.shade.shown ? 0.38 : 0.16));
+      if (this.heartbeat && !this.catching && !this.won) {
+        this.heartbeat.set(dread, 1 + dread * 0.5);
+      }
+    }
+    // Act 3: the phone is ringing in its room, the first time you walk in.
+    if (!this.phoneRang && actOf(this.index) === 2 && this.phone !== undefined && !this.shifting && this.roomAtWorld(pc.x, pc.y) === this.phone) {
+      this.phoneRang = true;
+      this.play('phone');
     }
     if (this.darkness) this.drawDarkness(now);
   }
@@ -1116,7 +1182,10 @@ export class DreamScene extends Phaser.Scene {
         this.strikeAt = now;
         this.nextStrike = now + Phaser.Math.Between(STORM.min, STORM.max);
         cam.flash(70, 235, 240, 255);
-        this.time.delayedCall(Phaser.Math.Between(350, 800), () => cam.shake(600, 0.0035));
+        this.time.delayedCall(Phaser.Math.Between(350, 800), () => {
+          cam.shake(600, 0.0035);
+          this.play('thunder', { rate: Phaser.Math.FloatBetween(0.85, 1.1), maxMs: 6000 });
+        });
       }
       const veil = 0.975 * (1 - strikeLight(now - this.strikeAt));
       const s = this.state;
@@ -1268,6 +1337,7 @@ export class DreamScene extends Phaser.Scene {
       const seen = this.seesYou();
       this.hidden = true;
       this.seenHiding = seen;
+      this.play('door_creak', { volume: 0.5, rate: 1.2, maxMs: 700 }); // the wardrobe door, eased shut
       this.player.setAlpha(seen ? 0.7 : 0.3);
       if (seen) this.note('it saw you hide', '#ff9ab0');
     } else if (!inside && this.hidden) {
@@ -1308,6 +1378,8 @@ export class DreamScene extends Phaser.Scene {
   private async caught(): Promise<void> {
     this.catching = true;
     const cam = this.cameras.main;
+    this.heartbeat?.stop();
+    this.play('thunder', { rate: 0.7, maxMs: 1300 }); // a low boom under the red flash
     cam.shake(320, 0.012);
     cam.flash(320, 120, 0, 40);
     this.physics.pause();
@@ -1338,6 +1410,7 @@ export class DreamScene extends Phaser.Scene {
     if (layout.fragment && !this.fragCollected && Math.hypot(lx - layout.fragment.x, ly - layout.fragment.y) < 1.1) {
       this.fragCollected = true;
       v.fragment?.setVisible(false);
+      sfx(this, 'shard'); // one music-box note, never detuned: the memory stays clear
       this.burst(this.player.x, this.player.y - 4);
       this.fragIcon?.setTexture('icon_fragment_full');
       if (this.fragIcon) this.tweens.add({ targets: this.fragIcon, scale: 2, duration: 140, yoyo: true });
@@ -1346,6 +1419,7 @@ export class DreamScene extends Phaser.Scene {
     if (layout.key && !this.keyHeld && Math.hypot(lx - layout.key.x, ly - layout.key.y) < 1.4) {
       this.keyHeld = true;
       v.key?.setVisible(false);
+      this.play('keys');
       for (const o of this.views.values()) o.lock?.setVisible(false);
       this.burst(this.player.x, this.player.y - 4);
       this.keyIcon?.setAlpha(1);
@@ -1374,10 +1448,20 @@ export class DreamScene extends Phaser.Scene {
     const p = positionOf(this.state, to);
     this.player.body.reset(this.ox + p.x * ROOM_W + (pad.x + pad.w / 2) * TILE, this.oy + p.y * ROOM_H + (pad.y + pad.h / 2) * TILE);
     this.cameras.main.flash(160, 120, 100, 200);
+    this.play('whoosh');
   }
 
   private lockedNote(): void {
     this.note('locked. the key is somewhere in the house');
+    this.bump();
+  }
+
+  /** Something won't budge (an anchored line, a locked door). At most every 600 ms, so leaning on it isn't a drumroll. */
+  private bump(): void {
+    const now = this.time.now;
+    if (now - this.bumpAt < 600) return;
+    this.bumpAt = now;
+    this.play('bump');
   }
 
 
@@ -1392,6 +1476,9 @@ export class DreamScene extends Phaser.Scene {
   private async wake(): Promise<void> {
     this.won = true;
     this.physics.pause();
+    this.heartbeat?.stop();
+    if (this.hasKey) this.play('unlock');
+    sfx(this, 'chime'); // waking sounds the same every night
     if (this.shade) this.tweens.add({ targets: [this.shade.sprite, this.shade.eyes], alpha: 0, duration: 400 });
     this.dread?.setVisible(false);
     this.clearGuide();
@@ -1432,6 +1519,9 @@ export class DreamScene extends Phaser.Scene {
     if (last) {
       const all = RECIPES.every((r) => progress.fragments.includes(r.name));
       for (const l of all ? ENDING.awake : ENDING.dreaming) line(l.toLowerCase(), all ? TEXT.sun : TEXT.ui, 4);
+      playMusic(this, ENDING_TRACK);
+      // "It rings once. Someone picks up." Only on the true ending.
+      if (all) this.time.delayedCall(1800, () => sfx(this, 'phone'));
       y += 8;
       c.add(textButton(this, GAME_W / 2, y + 6, 'dreams', () => this.scene.start('dreams')));
     } else {

@@ -320,7 +320,13 @@ Rooms that aren't there tonight are the inside of the house's walls (studs and l
 - **Resolution:** 480×270, scaled up with nearest-neighbour filtering. Rooms are 36×36 px and the sleeper is 12×16 px.
 - **Font:** Silkscreen (SIL Open Font License, `public/fonts/OFL.txt`). Use sizes 8, 16 or 24 px only.
 - **Doorways must be readable by shape, not color**, so colorblind players can play.
-- **Audio:** none in the demo. Later: CC0 sound effects (freesound.org) and one music track per act made in BeepBox or Bosca Ceoil, increasingly low-passed and pitched down, plus a mute button.
+- **Audio (Nov 22):** human-made CC0 music and sound effects, picked by mm17 from OpenGameArt, Freesound and Kenney instead of composing in BeepBox. Every file is credited in `CREDITS.md`. Code is in `src/audio.ts`:
+  - **Music:** one track per dream (`DREAM_TRACKS`). Act 1 has lullabies, except dream 4, which gets the spooky music-box waltz as a first glimpse of the Shade. Act 2 uses the surreal pack and act 3 the nightmare tracks. The wake screen after dream 15 plays the sad music box. Music loads lazily and crossfades. The same track keeps playing through a restart.
+  - **The house gets heavier:** shifting sounds like a drawer in act 1, a chest in act 2 and stone in act 3. Sound effects are pitched down 0, 150 and 300 cents by act. The shard note and the waking chime are never detuned.
+  - **The Shade:** your heartbeat gets louder and faster as it closes in. Being caught is a low boom.
+  - **Rules:** thunder follows lightning, rain falls in Lights Out, a match strikes when the candles are lit, numbered doors whoosh, wardrobes creak, the key jingles and unlocks the door, and in act 3 the phone rings the first time you enter its room. On the true ending it rings once.
+  - **Even levels (Nov 22):** every file is levelled when it's encoded (`tools/encode-audio.sh`). One-shot sounds all match in loudness, footsteps sit 5 dB lower, and loops and music are levelled by LUFS. The code plays everything at one volume. The few deliberate differences (buttons a little softer, the heartbeat following the Shade, a wardrobe door eased shut) are in `MIX` and at the call site.
+  - **Settings:** the dream select screen has separate music and sound levels (−/+ in steps of 10%, default 80%). They're remembered per browser and apply at once. M mutes everything on any screen. No low-pass filter yet.
 - **No generative AI** for art or music in the final game. Credit every asset on the itch page. Code is MIT.
 
 ### Art pipeline (placeholder → hand-drawn)

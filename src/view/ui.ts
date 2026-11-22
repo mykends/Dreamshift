@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
+import { sfx } from '../audio';
 import { FONT, TEXT } from './constants';
+
+const click = (scene: Phaser.Scene) => sfx(scene, 'click');
 
 /** Pixel font sizes must stay multiples of 8 to stay crisp. */
 export function label(
@@ -35,7 +38,10 @@ export function textButton(
   t.setInteractive({ useHandCursor: true })
     .on('pointerover', () => t.setColor(TEXT.hi))
     .on('pointerout', () => t.setColor(TEXT.ui))
-    .on('pointerdown', onClick);
+    .on('pointerdown', () => {
+      click(scene);
+      onClick();
+    });
   return t;
 }
 
@@ -64,7 +70,10 @@ export function iconButton(
       img.clearTint();
       hintText.setColor(TEXT.dim);
     })
-    .on('pointerdown', onClick);
+    .on('pointerdown', () => {
+      click(scene);
+      onClick();
+    });
   return img;
 }
 

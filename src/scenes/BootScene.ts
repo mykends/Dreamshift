@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { SFX, audioUrls } from '../audio';
 import { houseTextures } from '../dream/house';
 import { ASSETS, FONT, SHEETS } from '../view/constants';
 
@@ -12,6 +13,8 @@ export class BootScene extends Phaser.Scene {
     for (const key of houseTextures()) if (!(ASSETS as readonly string[]).includes(key)) this.load.image(key, `assets/${key}.png`);
     for (const paper of ['plank', 'stone']) for (const v of ['side', 'top']) this.load.image(`bg_${v}_${paper}`, `assets/bg_${v}_${paper}.png`);
     for (const [key, cfg] of Object.entries(SHEETS)) this.load.spritesheet(key, `assets/${key}.png`, cfg);
+    // Sound effects are small (~2 MB): load them all now. Music loads when first played (audio.ts).
+    for (const key of SFX) this.load.audio(key, audioUrls(key));
   }
 
   async create(): Promise<void> {

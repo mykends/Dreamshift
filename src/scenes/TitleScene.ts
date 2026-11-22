@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sfx } from '../audio';
 import { GAME_H, GAME_W, TEXT } from '../view/constants';
 import { label } from '../view/ui';
 
@@ -43,7 +44,11 @@ export class TitleScene extends Phaser.Scene {
     });
     this.add.image(0, 0, 'vignette').setOrigin(0);
 
-    const go = () => this.cameras.main.fadeOut(400, 20, 17, 40);
+    // Falling asleep winds the music box; the lullaby starts on the next screen.
+    const go = () => {
+      sfx(this, 'windup');
+      this.cameras.main.fadeOut(400, 20, 17, 40);
+    };
     this.input.once('pointerdown', go);
     this.input.keyboard?.once('keydown', go);
     // ?mode=turn opens the earlier turn-based puzzle version for comparison.
