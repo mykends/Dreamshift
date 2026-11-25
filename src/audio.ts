@@ -173,13 +173,14 @@ interface LoopState {
   key: SfxKey;
   sound: Phaser.Sound.BaseSound;
   level: number;
+  rate: number;
 }
 const loops = new Set<LoopState>();
 const applyLoop = (l: LoopState): void => setVol(l.sound, sfxVolume(l.key, l.level));
 
 export function loop(scene: Phaser.Scene, key: SfxKey, level = 1): Loop | null {
   if (!scene.cache.audio.exists(key)) return null;
-  const st: LoopState = { key, sound: scene.sound.add(key, { loop: true }), level };
+  const st: LoopState = { key, sound: scene.sound.add(key, { loop: true }), level, rate: 1 };
   applyLoop(st);
   st.sound.play();
   loops.add(st);
@@ -189,10 +190,18 @@ export function loop(scene: Phaser.Scene, key: SfxKey, level = 1): Loop | null {
   };
   scene.events.once('shutdown', stop);
   return {
+    // Called every frame, so only touch Phaser when something moved: setting the rate on a
+    // playing loop makes Phaser rebuild it. Rate goes in steps of 0.02, too small to hear.
     set(level, rate) {
-      st.level = level;
-      applyLoop(st);
-      if (rate !== undefined) (st.sound as Vol).rate = rate;
+      if (level !== st.level) {
+        st.level = level;
+        applyLoop(st);
+      }
+      if (rate === undefined) return;
+      const r = Math.round(rate * 50) / 50;
+      if (r === st.rate) return;
+      st.rate = r;
+      (st.sound as Vol).rate = r;
     },
     stop,
   };
@@ -230,7 +239,8 @@ function fadeIn(c: NonNullable<typeof current>, ms: number): void {
   const t0 = performance.now();
   const id = window.setInterval(() => {
     const k = Math.min(1, (performance.now() - t0) / ms);
-    if (c.sound.pendingRemove) return window.clearInterval(id);
+    // Stop once another track takes over, or this one would fight its own fade-out.
+    if (current !== c || c.sound.pendingRemove) return window.clearInterval(id);
     v.volume = musicVolume() * k;
     if (k >= 1) {
       c.fading = false;

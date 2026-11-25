@@ -644,7 +644,7 @@ export class DreamScene extends Phaser.Scene {
   // ================================================================ input
 
   private onKey(e: KeyboardEvent): void {
-    if (e.repeat || this.won) return;
+    if (e.repeat || this.won || this.catching) return; // caught: the dream is already starting over
     const m = this.keymap;
     if (e.shiftKey) {
       const name = Object.keys(m.shift).find((k) => codeOf(k) === e.code);
@@ -1108,8 +1108,11 @@ export class DreamScene extends Phaser.Scene {
     }
     this.rebuildCollision();
     this.player.body.reset(snap.x, snap.y);
+    // You may land back on a numbered door you'd stepped off: step off it again before it works.
+    this.portalArmed = false;
     // Undo moves the house, never the Shade: it stays where it is.
     this.shade?.invalidate();
+    this.driveShadeFromLight();
     this.unstickAll();
     this.climbing = false;
     for (const v of this.views.values()) {
@@ -1122,8 +1125,35 @@ export class DreamScene extends Phaser.Scene {
     this.drawCandles();
   }
 
+  /**
+   * Undo can bring a lit room back around the Shade. It can't stay in the light (and could never
+   * path out of it): it flees to the middle of the nearest dark room that isn't yours.
+   */
+  private driveShadeFromLight(): void {
+    const shade = this.shade;
+    if (!shade) return;
+    const sc = shade.center;
+    if (!this.litAt(sc.x, sc.y)) return;
+    const s = this.state;
+    const mine = this.playerCell();
+    let best: { x: number; y: number; d: number } | null = null;
+    for (let y = 0; y < s.height; y++) {
+      for (let x = 0; x < s.width; x++) {
+        const room = s.rooms[s.cells[y]![x]!]!;
+        if (room.lamp || !room.doors || (x === mine.x && y === mine.y)) continue;
+        const cx = this.ox + x * ROOM_W + ROOM_W / 2;
+        const cy = this.oy + y * ROOM_H + ROOM_H / 2;
+        const d = (cx - sc.x) ** 2 + (cy - sc.y) ** 2;
+        if (!best || d < best.d) best = { x: cx, y: cy, d };
+      }
+    }
+    if (!best) return;
+    shade.sprite.body.reset(shade.sprite.x + best.x - sc.x, shade.sprite.y + best.y - sc.y);
+    shade.invalidate();
+  }
+
   private undo(): void {
-    if (this.shifting || this.won) return;
+    if (this.shifting || this.won || this.catching) return;
     const snap = this.history.pop();
     if (!snap) return;
     this.restore(snap);
