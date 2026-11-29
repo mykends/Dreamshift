@@ -38,7 +38,7 @@ export class TitleScene extends Phaser.Scene {
     const prompt = label(this, GAME_W / 2, 150, 'click to fall asleep', { origin: [0.5, 0.5] });
     this.tweens.add({ targets: prompt, alpha: 0.35, duration: 900, yoyo: true, repeat: -1 });
 
-    label(this, GAME_W / 2, GAME_H - 12, 'game off 2026  ·  demo  ·  placeholder art', {
+    label(this, GAME_W / 2, GAME_H - 12, 'game off 2026  ·  prototype  ·  studio 35', {
       origin: [0.5, 0.5],
       color: TEXT.dim,
     });
