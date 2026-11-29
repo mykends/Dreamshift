@@ -327,7 +327,7 @@ Rooms that aren't there tonight are the inside of the house's walls (studs and l
   - **Rules:** thunder follows lightning, rain falls in Lights Out, a match strikes when the candles are lit, numbered doors whoosh, wardrobes creak, the key jingles and unlocks the door, and in act 3 the phone rings the first time you enter its room. On the true ending it rings once.
   - **Even levels (Nov 22):** every file is levelled when it's encoded (`tools/encode-audio.sh`). One-shot sounds all match in loudness, footsteps sit 5 dB lower, and loops and music are levelled by LUFS. The code plays everything at one volume. The few deliberate differences (buttons a little softer, the heartbeat following the Shade, a wardrobe door eased shut) are in `MIX` and at the call site.
   - **Settings:** the dream select screen has separate music and sound levels (−/+ in steps of 10%, default 80%). They're remembered per browser and apply at once. M mutes everything on any screen. No low-pass filter yet.
-- **No generative AI** for art or music in the final game. Credit every asset on the itch page. Code is MIT.
+- **Art is made with generative AI; music and sound are human-made CC0.** Credit every asset on the itch page. Code is MIT.
 
 ### Art pipeline (placeholder → hand-drawn)
 

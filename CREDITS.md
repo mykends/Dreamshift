@@ -1,6 +1,6 @@
 # Credits
 
-Dream Shift uses no generative AI for art or audio. Every sound below was made by a person and released under a free license. CC0 doesn't require credit, but we give it anyway. Files live in `public/assets/audio/`. Each one has been trimmed, loudness-matched and encoded to .ogg and .mp3.
+The art was made with generative AI. All audio is human-made and released under CC0, and every file is credited below. CC0 doesn't require credit, but we give it anyway. Files live in `public/assets/audio/`. Each one has been trimmed, loudness-matched and encoded to .ogg and .mp3.
 
 ## Music
 
